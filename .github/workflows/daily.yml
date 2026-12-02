@@ -1,0 +1,45 @@
+name: Daily YouTube AI Agent
+
+on:
+  schedule:
+    - cron: '0 16 * * *'
+    - cron: '0 17 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  youtube-agent:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check UK time
+        id: time
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          offset=$(TZ=Europe/London date +%z)
+          if [[ "$EVENT" == workflow_dispatch || ( "$offset" == +0100 && "$SCHEDULE" == '0 16 * * *' ) || ( "$offset" == +0000 && "$SCHEDULE" == '0 17 * * *' ) ]]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.time.outputs.run == 'true'
+      - uses: actions/setup-python@v5
+        if: steps.time.outputs.run == 'true'
+        with:
+          python-version: '3.12'
+      - name: Run YouTube AI Agent
+        if: steps.time.outputs.run == 'true'
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          APPROVAL_EMAIL: ${{ secrets.APPROVAL_EMAIL }}
+        run: python agent.py
